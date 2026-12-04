@@ -3,10 +3,15 @@ import { defineConfig } from '@playwright/test';
 const baseURL = process.env.BASE_URL ?? 'https://www.sangeetha.com';
 const target = new URL(baseURL);
 
-if (target.protocol !== 'https:' || target.hostname !== 'www.sangeetha.com') {
+if (
+  target.origin !== 'https://www.sangeetha.com' ||
+  target.username.length > 0 ||
+  target.password.length > 0 ||
+  target.search.length > 0 ||
+  target.hash.length > 0
+) {
   throw new Error(
-    'Guest CI is restricted to https://www.sangeetha.com. ' +
-    'Authenticated or non-production targets require a separately reviewed configuration.',
+    'Guest CI is restricted to https://www.sangeetha.com with no URL credentials, query, or fragment.',
   );
 }
 
