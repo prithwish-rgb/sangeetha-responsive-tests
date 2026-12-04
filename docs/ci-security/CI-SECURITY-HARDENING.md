@@ -35,7 +35,7 @@ A future authenticated CI workflow must require:
 - Revoke any still-live Production session from the Sangeetha account UI.
 - Confirm who created the former CI secret and which source file supplied it.
 - Review the account's cart/order history for unexpected activity.
-- Confirm the provenance and test-only status of the card-like value found in the public repository.
+- Confirm the provenance and test-only status of the payment-card fixture. A static scan found one distinct Luhn-valid card-like value repeated in `features/card-payment-validation.feature` and `tests/production/production-payment-post-launch-regression.spec.ts`. Luhn validity does not establish that it is a gateway test card. Do not execute these card-entry scenarios or treat the value as safe until the payment-gateway owner confirms its provenance. If it is not a sanctioned test PAN, remove it from source and assess repository-history cleanup/credential-rotation requirements.
 - Perform repository-wide history scanning/secret rotation with the relevant owners if additional live credentials are found.
 
 ## Validation limitations
