@@ -1,0 +1,48 @@
+import { expect, test } from '@playwright/test';
+
+const blockedPaths = [
+  /\/b\/customer\/api\/cart\/(?:update|remove|reset|add)(?:\/|$)/i,
+  /\/b\/customer\/api\/(?:coupon|voucher)(?:\/|$)/i,
+  /\/b\/api\/(?:payment|checkout)(?:\/|$)/i,
+  /\/(?:checkout-payment|place-order|create-order)(?:\/|$)/i,
+];
+
+const paymentGatewayHost = /(?:^|\.)(?:razorpay|payu|cashfree|ccavenue|billdesk|juspay)\./i;
+
+test('guest-only production homepage smoke is read-only', async ({ page, context }) => {
+  const initialState = await context.storageState();
+  expect(initialState.cookies, 'guest context must start without cookies').toHaveLength(0);
+  expect(initialState.origins, 'guest context must start without local storage').toHaveLength(0);
+
+  const blockedRequests: string[] = [];
+
+  await context.route('**/*', async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const sensitivePath = blockedPaths.some((pattern) => pattern.test(url.pathname));
+    const gatewayHost = paymentGatewayHost.test(url.hostname);
+
+    if (sensitivePath || gatewayHost) {
+      blockedRequests.push(`${request.method()} ${url.hostname}${url.pathname}`);
+      await route.abort('blockedbyclient');
+      return;
+    }
+
+    await route.continue();
+  });
+
+  const response = await page.goto('/', { waitUntil: 'domcontentloaded' });
+
+  expect(response, 'homepage navigation should return a response').not.toBeNull();
+  expect(response!.status(), 'homepage should respond successfully').toBeLessThan(400);
+  await expect(page).toHaveTitle(/sangeetha/i);
+
+  const finalHost = new URL(page.url()).hostname;
+  expect(finalHost).toMatch(/(^|\\.)sangeetha\\.com$/i);
+
+  const authSignals = await page.evaluate(() =>
+    ['userAuthTokenData', 'jwtoken'].some((key) => Boolean(localStorage.getItem(key))),
+  );
+  expect(authSignals, 'guest homepage must not establish a customer auth token').toBe(false);
+  expect(blockedRequests, 'homepage must not attempt a cart, coupon, checkout or payment operation').toEqual([]);
+});
