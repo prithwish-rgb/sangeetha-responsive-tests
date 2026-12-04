@@ -1,97 +1,48 @@
-name: Smoke Regression (Mobile)
+name: Smoke Regression (Guest Read-Only)
 
 on:
   schedule:
-    # Every 4 hours: 5:30 AM, 9:30 AM, 1:30 PM, 5:30 PM, 9:30 PM, 1:30 AM IST
-    # IST = UTC+05:30, so 00:00, 04:00, 08:00, 12:00, 16:00, and 20:00 UTC
+    # Every 4 hours; guest-only and read-only.
     - cron: '0 0,4,8,12,16,20 * * *'
   workflow_dispatch:
-    inputs:
-      headless:
-        description: 'Run in headless mode'
-        required: false
-        default: 'true'
-        type: boolean
+
+permissions:
+  contents: read
 
 concurrency:
-  group: regression-smoke-${{ github.ref }}
+  group: regression-smoke-guest
   cancel-in-progress: false
 
 jobs:
-  smoke-regression:
-    name: Execute Smoke Regression Tier
-    runs-on: [self-hosted, windows, x64, sangeetha-qa]
-    timeout-minutes: 45
-
+  guest-smoke:
+    name: Guest-only Production Homepage Smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       CI: 'true'
-      VIEWPORT_WIDTH: '393'
-      VIEWPORT_HEIGHT: '851'
-      HEADLESS: 'true'
-      AUTH_STATE_JSON: ${{ secrets.AUTH_STATE_JSON }}
-      AUTH_STATE_BASE64: ${{ secrets.AUTH_STATE_BASE64 }}
-
+      BASE_URL: 'https://www.sangeetha.com'
     steps:
-      - name: 📥 Checkout Repository
-        uses: actions/checkout@v5
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: ⚙️ Setup Node.js 22
-        uses: actions/setup-node@v5
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: 'npm'
+          cache: npm
 
-      - name: 📦 Install Project Dependencies
-        shell: cmd
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run isolated guest-only read-only smoke
+        run: npm run ci:guest:smoke
+
+      - name: Remove transient browser output
+        if: always()
+        shell: bash
         run: |
-          npm ci
-          if errorlevel 1 (
-            echo npm ci failed; falling back to npm install
-            npm install
-          )
-          if errorlevel 1 exit /b %errorlevel%
-
-      - name: 🌐 Install Playwright Chromium Browser
-        shell: cmd
-        run: npx playwright install chromium
-
-      - name: 🌐 Verify Production Reachability From QA Runner
-        shell: cmd
-        run: node -e "fetch('https://www.sangeetha.com/').then(async r => { console.log('Production HTTP status:', r.status); console.log('Production server:', r.headers.get('server') || 'unknown'); if (r.status !== 200) { throw new Error('Production site returned HTTP ' + r.status); } }).catch(e => { console.error(e); process.exit(1); })"
-
-      - name: 🔑 Initialize Stored Authentication Session
-        shell: cmd
-        run: npm run test:auth:setup
-
-      - name: 🛡️ Verify Session Health Precondition
-        id: auth_health
-        shell: cmd
-        run: npm run test:health
-
-      - name: 🧹 Establish Deterministic Cart Baseline
-        id: cart_reset
-        shell: cmd
-        run: npm run cart:reset
-
-      - name: 🚀 Run Smoke Regression Suite (Pixel 5 — 393x851)
-        id: smoke_run
-        shell: cmd
-        run: npm run test:smoke
-
-      - name: 📊 Generate CI Summary & Job Summary
-        if: always()
-        shell: cmd
-        run: npm run test:summary "Smoke Tier (Every 4h)"
-
-      - name: 📦 Upload Smoke Test Artifacts
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: smoke-artifacts-run-${{ github.run_number }}-${{ github.run_attempt }}
-          path: |
-            reports/
-            test-results/
-            screenshots/failures/
-            videos/
-          retention-days: 14
-          if-no-files-found: warn
+          rm -rf test-results/ci-guest playwright-report
+          find . -maxdepth 2 -type f \( -name 'auth-state*.json' -o -name 'auth-state*.meta.json' \) -delete
