@@ -8,6 +8,7 @@ const blockedPaths = [
 ];
 
 const paymentGatewayHost = /(?:^|\.)(?:razorpay|payu|cashfree|ccavenue|billdesk|juspay)\./i;
+const readOnlyMethods = new Set(['GET', 'HEAD']);
 
 test('guest-only production homepage smoke is read-only', async ({ page, context }) => {
   const initialState = await context.storageState();
@@ -19,10 +20,13 @@ test('guest-only production homepage smoke is read-only', async ({ page, context
   await context.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
+    const isSangeethaHost =
+      url.hostname === 'sangeetha.com' || url.hostname.endsWith('.sangeetha.com');
     const sensitivePath = blockedPaths.some((pattern) => pattern.test(url.pathname));
     const gatewayHost = paymentGatewayHost.test(url.hostname);
+    const nonReadOnlySiteRequest = isSangeethaHost && !readOnlyMethods.has(request.method());
 
-    if (sensitivePath || gatewayHost) {
+    if (sensitivePath || gatewayHost || nonReadOnlySiteRequest) {
       blockedRequests.push(`${request.method()} ${url.hostname}${url.pathname}`);
       await route.abort('blockedbyclient');
       return;
@@ -38,11 +42,14 @@ test('guest-only production homepage smoke is read-only', async ({ page, context
   await expect(page).toHaveTitle(/sangeetha/i);
 
   const finalHost = new URL(page.url()).hostname;
-  expect(finalHost).toMatch(/(^|\\.)sangeetha\\.com$/i);
+  expect(['www.sangeetha.com', 'sangeetha.com']).toContain(finalHost);
 
   const authSignals = await page.evaluate(() =>
     ['userAuthTokenData', 'jwtoken'].some((key) => Boolean(localStorage.getItem(key))),
   );
   expect(authSignals, 'guest homepage must not establish a customer auth token').toBe(false);
-  expect(blockedRequests, 'homepage must not attempt a cart, coupon, checkout or payment operation').toEqual([]);
+  expect(
+    blockedRequests,
+    'homepage must not attempt writes, cart, coupon, checkout or payment operations',
+  ).toEqual([]);
 });
