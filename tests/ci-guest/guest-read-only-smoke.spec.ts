@@ -46,6 +46,9 @@ test('guest-only production homepage smoke is read-only', async ({ page, context
   const finalHost = new URL(page.url()).hostname;
   expect(['www.sangeetha.com', 'sangeetha.com']).toContain(finalHost);
 
+  const finalState = await context.storageState();
+  expect(finalState.cookies, 'guest homepage must not establish customer cookies').toHaveLength(0);
+
   const authSignals = await page.evaluate(() =>
     ['userAuthTokenData', 'jwtoken'].some((key) => Boolean(localStorage.getItem(key))),
   );
