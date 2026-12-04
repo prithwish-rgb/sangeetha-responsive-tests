@@ -22,7 +22,8 @@
     "build": "tsc --noEmit",
     "test:agent": "npx tsx tests/hyperlocal/agentcore-regression.spec.ts",
     "demo": "npx tsx scripts/run-demo.ts",
-    "demo:agent": "npx tsx src/demo/run-handoff-demo.ts"
+    "demo:agent": "npx tsx src/demo/run-handoff-demo.ts",
+    "ci:guest:smoke": "playwright test --config=playwright.ci-guest.config.ts"
   },
   "keywords": [],
   "type": "commonjs",
