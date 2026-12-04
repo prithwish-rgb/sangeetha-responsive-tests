@@ -29,6 +29,7 @@ export default defineConfig({
     baseURL,
     headless: true,
     storageState: { cookies: [], origins: [] },
+    serviceWorkers: 'block',
     screenshot: 'off',
     trace: 'off',
     video: 'off',
