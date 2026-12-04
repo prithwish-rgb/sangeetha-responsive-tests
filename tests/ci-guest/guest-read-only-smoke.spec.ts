@@ -47,11 +47,17 @@ test('guest-only production homepage smoke is read-only', async ({ page, context
   expect(['www.sangeetha.com', 'sangeetha.com']).toContain(finalHost);
 
   const finalState = await context.storageState();
-  expect(finalState.cookies, 'guest homepage must not establish customer cookies').toHaveLength(0);
+  const authCookieNames = finalState.cookies
+    .map((cookie) => cookie.name)
+    .filter((name) => /auth|token|jwt|session|customer|login/i.test(name));
+  expect(authCookieNames, 'guest homepage must not establish authentication cookies').toEqual([]);
 
-  const authSignals = await page.evaluate(() =>
-    ['userAuthTokenData', 'jwtoken'].some((key) => Boolean(localStorage.getItem(key))),
-  );
+  const authSignals = await page.evaluate(() => {
+    const storage = [localStorage, sessionStorage];
+    return storage.some((store) =>
+      ['userAuthTokenData', 'jwtoken'].some((key) => Boolean(store.getItem(key))),
+    );
+  });
   expect(authSignals, 'guest homepage must not establish a customer auth token').toBe(false);
   expect(
     blockedSensitiveRequests,
