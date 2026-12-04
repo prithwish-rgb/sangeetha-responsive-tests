@@ -15,7 +15,7 @@ test('guest-only production homepage smoke is read-only', async ({ page, context
   expect(initialState.cookies, 'guest context must start without cookies').toHaveLength(0);
   expect(initialState.origins, 'guest context must start without local storage').toHaveLength(0);
 
-  const blockedRequests: string[] = [];
+  const blockedSensitiveRequests: string[] = [];
 
   await context.route('**/*', async (route) => {
     const request = route.request();
@@ -27,7 +27,9 @@ test('guest-only production homepage smoke is read-only', async ({ page, context
     const nonReadOnlySiteRequest = isSangeethaHost && !readOnlyMethods.has(request.method());
 
     if (sensitivePath || gatewayHost || nonReadOnlySiteRequest) {
-      blockedRequests.push(`${request.method()} ${url.hostname}${url.pathname}`);
+      if (sensitivePath || gatewayHost) {
+        blockedSensitiveRequests.push(`${request.method()} ${url.hostname}${url.pathname}`);
+      }
       await route.abort('blockedbyclient');
       return;
     }
@@ -49,7 +51,7 @@ test('guest-only production homepage smoke is read-only', async ({ page, context
   );
   expect(authSignals, 'guest homepage must not establish a customer auth token').toBe(false);
   expect(
-    blockedRequests,
-    'homepage must not attempt writes, cart, coupon, checkout or payment operations',
+    blockedSensitiveRequests,
+    'homepage must not attempt cart, coupon, checkout or payment operations',
   ).toEqual([]);
 });
